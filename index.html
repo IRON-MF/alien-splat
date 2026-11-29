@@ -1,0 +1,1218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <!--
+    Slimy Alien Splat
+    A one-minute game: tap the green aliens before they slip away.
+
+    The whole game lives in this file. The other files
+    (the pictures, manifest.webmanifest, and sw.js) only exist
+    so an iPad can keep the game on the home screen.
+
+    Curious about the code? The <style> part is how it looks.
+    The <script> at the bottom is how it plays.
+    The notes explain the ideas in plain language.
+  -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="description" content="A silly 60-second game where you tap green slimy aliens.">
+  <meta name="theme-color" content="#070b18">
+  <meta name="color-scheme" content="dark">
+  <meta name="format-detection" content="telephone=no">
+  <!-- These tags let "Add to Home Screen" open the game like a real app. -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Alien Splat">
+  <title>Slimy Alien Splat</title>
+  <!--
+    These paths start with ./ on purpose. GitHub Pages serves this
+    game from /alien-splat/, not from the root of the website.
+    A path that starts with / would miss the folder and break.
+  -->
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="./icon-180.png" sizes="180x180">
+  <style>
+    /* Every box's size includes its border, so layout math stays honest. */
+    *, *::before, *::after { box-sizing: border-box; }
+
+    /*
+      Fill the iPad and stay still.
+      No scrolling, no bounce, no pinch-zoom, no text selection.
+      A finger tap should splat an alien, not move the page.
+    */
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #070b18;
+      overflow: hidden;
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      touch-action: none;
+      overscroll-behavior: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
+    }
+
+    button, p, h1, h2 { margin: 0; }
+
+    #app {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      font-family: "Arial Rounded MT Bold", "Trebuchet MS", Verdana, "Gill Sans", sans-serif;
+      color: #fff8ee;
+      background:
+        radial-gradient(ellipse at 50% 120%, #2a1658 0%, transparent 52%),
+        radial-gradient(ellipse at 90% -10%, #16306a 0%, transparent 42%),
+        #070b18;
+    }
+
+    /* ---------- The starry sky ---------- */
+
+    #sky, #moon {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    #moon {
+      inset: auto auto -70px -60px;
+      width: 240px;
+      height: 240px;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at 32% 32%, #fff6ea 0%, #f0c98a 28%, #d9894a 70%, #a85a38 100%);
+      box-shadow:
+        inset -28px -18px 30px rgba(90, 30, 10, 0.35),
+        0 0 40px rgba(255, 196, 120, 0.18);
+    }
+
+    #moon span {
+      position: absolute;
+      border-radius: 50%;
+      background: rgba(140, 70, 30, 0.28);
+    }
+
+    .star {
+      position: absolute;
+      border-radius: 50%;
+      background: white;
+      opacity: 0.7;
+      animation: twinkle 3s ease-in-out infinite;
+    }
+
+    @keyframes twinkle {
+      0%, 100% { opacity: 0.25; }
+      50% { opacity: 1; }
+    }
+
+    /* ---------- Buttons that feel chunky, like a toy ---------- */
+
+    button {
+      font-family: inherit;
+      color: inherit;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+
+    .big-btn {
+      appearance: none;
+      border: none;
+      cursor: pointer;
+      background: #d6ff4a;
+      color: #14300c;
+      font-weight: 800;
+      font-size: clamp(36px, 5vw, 56px);
+      letter-spacing: 0.01em;
+      padding: 16px 54px 20px;
+      min-width: min(440px, 86vw);
+      min-height: 104px;
+      border-radius: 999px;
+      box-shadow: 0 8px 0 #24520f, 0 14px 24px rgba(0, 0, 0, 0.28);
+    }
+
+    .big-btn:active {
+      transform: translateY(8px);
+      box-shadow: 0 0 0 #24520f, 0 6px 12px rgba(0, 0, 0, 0.28);
+    }
+
+    .big-btn:focus-visible, #mute:focus-visible, .alien:focus-visible {
+      outline: 4px solid #fff;
+      outline-offset: 4px;
+    }
+
+    #mute {
+      position: absolute;
+      z-index: 8;
+      top: calc(env(safe-area-inset-top, 0px) + 12px);
+      right: calc(env(safe-area-inset-right, 0px) + 12px);
+      width: 80px;
+      height: 80px;
+      border-radius: 50%;
+      border: 4px solid #fff8ee;
+      background: rgba(8, 12, 32, 0.55);
+      color: #fff8ee;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
+    }
+
+    #mute:active { transform: translateY(3px); }
+
+    #mute svg { width: 42px; height: 42px; display: block; }
+    #mute .icon-off { display: none; }
+    #mute.is-muted { background: #5a2340; }
+    #mute.is-muted .icon-on { display: none; }
+    #mute.is-muted .icon-off { display: block; }
+
+    /* ---------- Score and the big timer ---------- */
+
+    .hud { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+
+    .stat {
+      position: absolute;
+      top: calc(env(safe-area-inset-top, 0px) + 8px);
+      display: flex;
+      flex-direction: column;
+      line-height: 0.9;
+      text-shadow: 0 3px 0 #000, 0 0 12px rgba(0, 0, 0, 0.65);
+    }
+
+    .stat.off { visibility: hidden; }
+
+    #score-wrap { left: calc(env(safe-area-inset-left, 0px) + 22px); align-items: flex-start; }
+    #timer-wrap { left: 50%; transform: translateX(-50%); align-items: center; }
+
+    .big-num {
+      font-size: clamp(52px, 10vh, 88px);
+      font-variant-numeric: tabular-nums;
+      font-weight: 800;
+    }
+
+    .stat-label {
+      font-size: clamp(16px, 2.4vh, 22px);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      opacity: 0.9;
+    }
+
+    #score.pop { animation: score-pop 180ms ease-out; }
+
+    @keyframes score-pop {
+      40% { transform: scale(1.28); }
+      100% { transform: scale(1); }
+    }
+
+    /* The last 10 seconds glow gold so you know to hurry. It pulses gently. */
+    .hurry #timer {
+      color: #ffe566;
+      animation: pulse 0.7s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      50% { transform: scale(1.08); }
+    }
+
+    /* ---------- Screens ---------- */
+
+    .screen {
+      position: absolute;
+      inset: 0;
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding:
+        calc(env(safe-area-inset-top, 0px) + 20px)
+        28px
+        calc(env(safe-area-inset-bottom, 0px) + 20px);
+      text-align: center;
+    }
+
+    .screen[hidden] { display: none !important; }
+
+    h1 {
+      font-size: clamp(42px, 6.2vw, 78px);
+      line-height: 0.95;
+      color: #d6ff4a;
+      text-shadow:
+        0 4px 0 #1c4a10,
+        0 8px 0 #0d2808,
+        0 0 18px rgba(0, 0, 0, 0.45);
+      max-width: 100%;
+    }
+
+    h1 .plain { color: #fff8ee; }
+
+    .lede {
+      font-size: clamp(18px, 2.6vw, 28px);
+      max-width: 48ch;
+      line-height: 1.25;
+      text-shadow: 0 2px 0 #000, 0 0 10px rgba(0, 0, 0, 0.55);
+    }
+
+    .lede-small { font-size: clamp(16px, 2.2vw, 22px); opacity: 0.92; }
+
+    .best-pill {
+      background: rgba(8, 10, 28, 0.45);
+      border: 3px solid rgba(255, 248, 238, 0.35);
+      border-radius: 999px;
+      padding: 6px 18px;
+      font-size: clamp(16px, 2.2vw, 22px);
+    }
+
+    .mascot {
+      width: min(210px, 28vh);
+      height: min(240px, 32vh);
+    }
+
+    .mascot .wiggle { animation-duration: 2.2s; }
+
+    .time-up {
+      font-size: clamp(22px, 3vw, 34px);
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      text-shadow: 0 2px 0 #000;
+    }
+
+    #end-line {
+      font-size: clamp(36px, 5.6vw, 72px);
+      line-height: 1.05;
+      max-width: 18ch;
+      color: #e7ff9a;
+      text-shadow:
+        0 4px 0 #1c4a10,
+        0 8px 0 #0d2808,
+        0 0 18px rgba(0, 0, 0, 0.45);
+    }
+
+    .new-best {
+      background: #ff8ec8;
+      color: #3a1030;
+      font-size: clamp(20px, 3vw, 32px);
+      font-weight: 800;
+      border-radius: 999px;
+      padding: 6px 18px;
+      box-shadow: 0 4px 0 #8a3060;
+    }
+
+    .new-best[hidden] { display: none !important; }
+
+    /* ---------- The alien ---------- */
+
+    #play { position: absolute; inset: 0; z-index: 2; overflow: hidden; }
+
+    .alien {
+      position: absolute;
+      padding: 0;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      transform: rotate(var(--tilt, 0deg));
+    }
+
+    .alien .pop, .alien .wiggle, .mascot .pop, .mascot .wiggle {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .alien .pop {
+      animation: pop-in 280ms cubic-bezier(0.18, 1.4, 0.4, 1) both;
+    }
+
+    .wiggle {
+      animation: wiggle 1.5s ease-in-out infinite;
+      transform-origin: 50% 80%;
+      animation-duration: var(--wiggle, 1.5s);
+    }
+
+    @keyframes pop-in {
+      0% { transform: scale(0.15); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    @keyframes wiggle {
+      0%, 100% { transform: rotate(-4deg) scale(1, 1); }
+      50% { transform: rotate(4deg) scale(1.04, 0.96); }
+    }
+
+    .alien-svg { width: 100%; height: 100%; display: block; overflow: visible; }
+
+    /* Slime drips slowly stretch, like they are gooey. */
+    .drip {
+      transform-box: fill-box;
+      transform-origin: center top;
+      animation: drip 1.15s ease-in-out infinite;
+    }
+
+    .drip-b { animation-delay: 0.35s; }
+
+    @keyframes drip {
+      0%, 100% { transform: translateY(0) scaleY(1); }
+      50% { transform: translateY(5px) scaleY(1.18); }
+    }
+
+    /* A slow blink. Most of the time the eyes stay wide open. */
+    .eye {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: blink 4.8s infinite;
+    }
+
+    .eye-delay { animation-delay: 1.1s; }
+
+    @keyframes blink {
+      0%, 90%, 100% { transform: scaleY(1); }
+      95% { transform: scaleY(0.12); }
+    }
+
+    .alien.splat .pop {
+      animation: squish 200ms ease-in forwards;
+    }
+
+    @keyframes squish {
+      0% { transform: scale(1, 1); opacity: 1; }
+      40% { transform: scale(1.45, 0.55); opacity: 1; }
+      100% { transform: scale(1.8, 0.12); opacity: 0; }
+    }
+
+    .alien.bye { pointer-events: none; }
+
+    .alien.bye .pop {
+      animation: slip-away 420ms ease-in forwards;
+    }
+
+    @keyframes slip-away {
+      to { transform: translateY(46px) scale(0.25); opacity: 0; }
+    }
+
+    /* ---------- The slime splash ---------- */
+
+    .splash {
+      position: absolute;
+      z-index: 3;
+      pointer-events: none;
+      width: 0;
+      height: 0;
+    }
+
+    .drop {
+      position: absolute;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      animation: fly 480ms ease-out forwards;
+    }
+
+    @keyframes fly {
+      0% { opacity: 1; transform: translate(-50%, -50%) scale(0.4); }
+      100% {
+        opacity: 0;
+        transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.85);
+      }
+    }
+
+    .puddle {
+      position: absolute;
+      width: 100px;
+      height: 36px;
+      margin-left: -50px;
+      margin-top: -18px;
+      border-radius: 50%;
+      background: radial-gradient(ellipse at center, #c6ff6a 0%, #3dcc45 70%, rgba(61, 204, 69, 0) 72%);
+      animation: puddle 520ms ease-out forwards;
+    }
+
+    @keyframes puddle {
+      0% { transform: scale(0.15); opacity: 0.95; }
+      35% { transform: scale(1); opacity: 0.9; }
+      100% { transform: scale(1.35); opacity: 0; }
+    }
+
+    .splat-word {
+      position: absolute;
+      left: 0;
+      top: -36px;
+      transform: translateX(-50%) rotate(var(--spin, -8deg));
+      font-size: 32px;
+      font-weight: 800;
+      color: #f4ffc4;
+      white-space: nowrap;
+      text-shadow:
+        -2px -2px 0 #145018,
+        2px -2px 0 #145018,
+        -2px 2px 0 #145018,
+        2px 2px 0 #145018,
+        0 4px 0 #0c3010;
+      animation: word-pop 520ms ease-out forwards;
+    }
+
+    @keyframes word-pop {
+      0% { transform: translateX(-50%) rotate(var(--spin, -8deg)) scale(0.4); opacity: 0; }
+      30% { transform: translateX(-50%) rotate(var(--spin, -8deg)) scale(1.15); opacity: 1; }
+      100% { transform: translateX(-50%) translateY(-28px) rotate(var(--spin, -8deg)) scale(1); opacity: 0; }
+    }
+
+    /* ---------- Turn the iPad sideways ---------- */
+
+    #turn-ipad {
+      display: none;
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      background: #070b18;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      text-align: center;
+      padding: 28px;
+    }
+
+    #turn-ipad .turn-art {
+      width: min(180px, 30vw);
+      height: min(200px, 34vw);
+    }
+
+    #turn-ipad h2 {
+      font-size: clamp(32px, 8vw, 54px);
+      line-height: 1.05;
+      max-width: 12ch;
+      color: #d6ff4a;
+      text-shadow: 0 4px 0 #1c4a10;
+    }
+
+    #turn-ipad p {
+      font-size: clamp(18px, 4vw, 26px);
+      max-width: 22ch;
+    }
+
+    /* Portrait means the iPad is taller than it is wide. */
+    @media (orientation: portrait) {
+      #turn-ipad { display: flex; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .star, .wiggle, .drip, .eye, .mascot .wiggle {
+        animation: none !important;
+      }
+      .star { opacity: 0.8; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="sky" aria-hidden="true"></div>
+    <div id="moon" aria-hidden="true">
+      <span style="width:28px;height:22px;left:48px;top:70px"></span>
+      <span style="width:18px;height:14px;left:120px;top:54px"></span>
+      <span style="width:22px;height:18px;left:90px;top:130px"></span>
+    </div>
+
+    <div id="play"></div>
+
+    <div class="hud">
+      <div id="score-wrap" class="stat off">
+        <div id="score" class="big-num">0</div>
+        <div class="stat-label">splats</div>
+      </div>
+      <div id="timer-wrap" class="stat off">
+        <div id="timer" class="big-num">60</div>
+        <div class="stat-label">seconds</div>
+      </div>
+    </div>
+
+    <button id="mute" type="button" aria-pressed="false" aria-label="Mute sounds">
+      <svg class="icon-on" viewBox="0 0 64 64" aria-hidden="true">
+        <path fill="currentColor" d="M8 24h12L36 10v44L20 40H8z"/>
+        <path fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" d="M44 24c6 4 6 12 0 16"/>
+        <path fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" d="M48 16c12 8 12 24 0 32"/>
+      </svg>
+      <svg class="icon-off" viewBox="0 0 64 64" aria-hidden="true">
+        <path fill="currentColor" d="M8 24h12L36 10v44L20 40H8z"/>
+        <path fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" d="M44 24l16 16M60 24L44 40"/>
+      </svg>
+    </button>
+
+    <section id="start-screen" class="screen">
+      <div id="mascot" class="mascot" aria-hidden="true"></div>
+      <h1>Slimy <span class="plain">Alien</span> Splat</h1>
+      <p class="lede">Tap the gooey aliens before they slip away!</p>
+      <p class="lede lede-small">You get 60 seconds.</p>
+      <p class="best-label best-pill">Best: 0</p>
+      <button id="start-button" class="big-btn" type="button">Start</button>
+    </section>
+
+    <section id="end-screen" class="screen" hidden>
+      <p class="time-up">Time's up!</p>
+      <h2 id="end-line">You splatted 0 aliens!</h2>
+      <p id="new-best" class="new-best" hidden>New best!</p>
+      <p class="best-label best-pill">Best: 0</p>
+      <button id="play-again" class="big-btn" type="button">Play Again</button>
+    </section>
+
+    <div id="turn-ipad">
+      <div id="turn-mascot" class="turn-art" aria-hidden="true"></div>
+      <h2>Turn your iPad sideways</h2>
+      <p>This game is played in landscape.</p>
+    </div>
+  </div>
+
+  <noscript>
+    <p style="color:white;font-size:24px;padding:24px;">This game needs JavaScript turned on.</p>
+  </noscript>
+
+  <script>
+    'use strict';
+
+    // -------------------------------------------------------
+    // The rules
+    // -------------------------------------------------------
+
+    // One round is 60 seconds. 1000 milliseconds = 1 second.
+    const ROUND_MS = 60 * 1000;
+
+    // If nobody taps an alien, it slips away after a little more than 2 seconds.
+    const ALIEN_LIFE_MS = 2300;
+
+    // How long to wait before the next alien.
+    // Slow at the start (1.4 seconds), faster at the end (about half a second).
+    const SPAWN_START_MS = 1400;
+    const SPAWN_END_MS = 520;
+
+    // Aliens are big on purpose so a finger can hit them easily.
+    // The picture inside is a little smaller than the box, so the box
+    // itself starts around 180 pixels.
+    const ALIEN_MIN_PX = 180;
+    const ALIEN_MAX_PX = 214;
+
+    // Never cover the screen with more blobs than you can see at once.
+    const MAX_ALIENS = 6;
+
+    // Funny words that pop out of a splat. They all mean "you got it!"
+    const SPLAT_WORDS = ['SPLAT!', 'SQUISH!', 'GLORP!', 'PLOP!', 'BLORP!'];
+
+    // The browser keeps a tiny notebook for this game only.
+    // We store the best score and the mute choice. Nothing else. No names.
+    const BEST_KEY = 'slimyAlienSplatBest';
+    const MUTE_KEY = 'slimyAlienSplatMuted';
+
+    // -------------------------------------------------------
+    // Remembering what is happening right now
+    // -------------------------------------------------------
+
+    let mode = 'start';     // 'start', 'play', or 'end'
+    let score = 0;
+    let best = 0;
+    let muted = false;
+    let timeLeft = ROUND_MS;
+    let roundEndsAt = 0;
+    let clockRunning = false;
+    let spawnTimeout = 0;
+    let ticker = 0;
+    let layer = 1;
+    const aliens = new Set();
+
+    // The iPad's sound machine. It stays asleep until the first tap.
+    let audioCtx = null;
+    let noiseBuffer = null;
+
+    const play = document.getElementById('play');
+    const sky = document.getElementById('sky');
+    const startScreen = document.getElementById('start-screen');
+    const endScreen = document.getElementById('end-screen');
+    const startButton = document.getElementById('start-button');
+    const playAgainButton = document.getElementById('play-again');
+    const muteButton = document.getElementById('mute');
+    const scoreWrap = document.getElementById('score-wrap');
+    const timerWrap = document.getElementById('timer-wrap');
+    const scoreNode = document.getElementById('score');
+    const timerNode = document.getElementById('timer');
+    const endLine = document.getElementById('end-line');
+    const newBestNote = document.getElementById('new-best');
+    const portraitQuery = window.matchMedia('(orientation: portrait)');
+
+    // -------------------------------------------------------
+    // Stars
+    // -------------------------------------------------------
+
+    // Sprinkle stars in random places. Each one twinkles on its own clock.
+    function makeStars() {
+      const colors = ['#ffffff', '#fff6d0', '#d7e6ff'];
+      const total = 72;
+      for (let i = 0; i < total; i++) {
+        const star = document.createElement('span');
+        star.className = 'star';
+        const big = i < 8;
+        const size = big ? 3 + Math.random() * 2.5 : 1 + Math.random() * 1.8;
+        star.style.width = size + 'px';
+        star.style.height = size + 'px';
+        star.style.left = Math.random() * 100 + '%';
+        star.style.top = Math.random() * 100 + '%';
+        star.style.background = colors[i % colors.length];
+        star.style.animationDuration = (2.2 + Math.random() * 2.4) + 's';
+        star.style.animationDelay = (Math.random() * 3) + 's';
+        if (big) star.style.boxShadow = '0 0 6px 1px rgba(255,255,240,0.85)';
+        sky.appendChild(star);
+      }
+    }
+
+    // -------------------------------------------------------
+    // Drawing one cute, drippy alien
+    // kind is 0, 1, 2, or 3 so they are not all identical.
+    // -------------------------------------------------------
+
+    function alienMarkup(kind) {
+      const bodies = ['#4BE04F', '#3AD98A', '#8BE04A', '#2FCB6A'];
+      const shines = ['#D9FF9A', '#C8FFD0', '#E7FF9A', '#B8FFD8'];
+      const body = bodies[kind % 4];
+      const shine = shines[kind % 4];
+
+      // Pupils look different directions. That is the goofy part.
+      const looks = [
+        { lx: 5, ly: 5, rx: 3, ry: 4 },
+        { lx: -5, ly: 3, rx: -2, ry: 6 },
+        { lx: 2, ly: -2, rx: 6, ry: 2 },
+        { lx: 0, ly: 6, rx: -4, ry: 4 }
+      ];
+      const look = looks[kind % 4];
+
+      const mouths = [
+        '<path d="M58 126 Q82 146 112 124" fill="none" stroke="#146b22" stroke-width="4" stroke-linecap="round"/>',
+        '<path d="M62 124 Q82 130 104 122 Q94 140 72 136 Q62 132 62 124" fill="#16320c" stroke="#146b22" stroke-width="3"/>',
+        '<path d="M60 124 Q82 140 108 122" fill="none" stroke="#146b22" stroke-width="4" stroke-linecap="round"/>',
+        '<ellipse cx="84" cy="128" rx="11" ry="9" fill="#16320c" stroke="#146b22" stroke-width="3"/>'
+      ];
+      const tongue = kind % 4 === 2
+        ? '<ellipse cx="86" cy="136" rx="9" ry="13" fill="#c6ff6a" stroke="#146b22" stroke-width="3"/>'
+        : '';
+
+      return (
+        '<svg class="alien-svg" viewBox="0 0 160 190" aria-hidden="true">' +
+          '<ellipse cx="82" cy="180" rx="36" ry="7" fill="#1f8a32" opacity="0.4"/>' +
+          // One long drip, with a skinny neck and a fat bottom. That reads as slime, not feet.
+          '<path class="drip" d="M80 152 C78 164 72 172 76 178 C80 188 94 188 98 178 C102 172 96 164 90 152 Z" fill="' + body + '" stroke="#146b22" stroke-width="3" stroke-linejoin="round"/>' +
+          '<path d="M80 42 C122 36 148 68 144 104 C140 142 116 158 80 158 C44 158 20 142 16 104 C12 68 38 36 80 42 Z" fill="' + body + '" stroke="#146b22" stroke-width="4"/>' +
+          // A blob oozing off the left side, and one drop that already fell.
+          '<path d="M30 122 C14 128 12 146 26 152 C38 156 46 142 42 130 C40 122 36 118 30 122 Z" fill="' + body + '" stroke="#146b22" stroke-width="3" stroke-linejoin="round"/>' +
+          '<ellipse class="drip drip-b" cx="124" cy="172" rx="6" ry="8" fill="' + body + '" stroke="#146b22" stroke-width="3"/>' +
+          '<ellipse cx="60" cy="78" rx="24" ry="14" fill="' + shine + '" opacity="0.9"/>' +
+          '<path d="M52 54 C44 26 30 20 26 26" fill="none" stroke="#146b22" stroke-width="4" stroke-linecap="round"/>' +
+          '<circle cx="24" cy="24" r="9" fill="' + shine + '" stroke="#146b22" stroke-width="3"/>' +
+          '<path d="M110 52 C120 24 136 20 142 30" fill="none" stroke="#146b22" stroke-width="4" stroke-linecap="round"/>' +
+          '<circle cx="144" cy="32" r="10" fill="' + body + '" stroke="#146b22" stroke-width="3"/>' +
+          '<ellipse class="drip drip-b" cx="144" cy="46" rx="4.5" ry="8" fill="' + body + '" stroke="#146b22" stroke-width="2"/>' +
+          '<g class="eye">' +
+            '<ellipse cx="56" cy="98" rx="24" ry="26" fill="#fffef8" stroke="#146b22" stroke-width="3"/>' +
+            '<circle cx="' + (56 + look.lx) + '" cy="' + (102 + look.ly) + '" r="10" fill="#1c1c1c"/>' +
+            '<circle cx="' + (52 + look.lx) + '" cy="' + (97 + look.ly) + '" r="3.5" fill="#fff"/>' +
+          '</g>' +
+          '<g class="eye eye-delay">' +
+            '<ellipse cx="110" cy="96" rx="21" ry="24" fill="#fffef8" stroke="#146b22" stroke-width="3"/>' +
+            '<circle cx="' + (110 + look.rx) + '" cy="' + (100 + look.ry) + '" r="9" fill="#1c1c1c"/>' +
+            '<circle cx="' + (106 + look.rx) + '" cy="' + (95 + look.ry) + '" r="3" fill="#fff"/>' +
+          '</g>' +
+          mouths[kind % 4] +
+          tongue +
+          '<ellipse cx="32" cy="118" rx="8" ry="5" fill="#ff8ec8" opacity="0.6"/>' +
+          '<ellipse cx="132" cy="116" rx="8" ry="5" fill="#ff8ec8" opacity="0.6"/>' +
+        '</svg>'
+      );
+    }
+
+    // -------------------------------------------------------
+    // Sounds, made from scratch (no sound files)
+    // -------------------------------------------------------
+
+    // iPads stay silent until a person taps. Start, Play Again, and Mute
+    // are those taps. Calling this wakes the sound machine.
+    function unlockAudio() {
+      const AudioMaker = window.AudioContext || window.webkitAudioContext;
+      if (!AudioMaker) return;
+      if (!audioCtx) {
+        audioCtx = new AudioMaker();
+        noiseBuffer = makeNoiseBuffer();
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    // A splat is a short puff of noise plus a note that slides down.
+    // The slide-down is what makes it sound gooey instead of like a beep.
+    function makeNoiseBuffer() {
+      const length = Math.floor(audioCtx.sampleRate * 0.18);
+      const buffer = audioCtx.createBuffer(1, length, audioCtx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i++) {
+        const fade = 1 - i / length;
+        data[i] = (Math.random() * 2 - 1) * fade * fade;
+      }
+      return buffer;
+    }
+
+    function playTone(startFreq, endFreq, seconds, type, volume, when) {
+      if (!audioCtx) return;
+      const t = when || audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(startFreq, t);
+      if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, t + seconds);
+      gain.gain.setValueAtTime(volume, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + seconds);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(t);
+      osc.stop(t + seconds + 0.02);
+    }
+
+    function playSplatSound() {
+      if (muted || !audioCtx || !noiseBuffer) return;
+      const t = audioCtx.currentTime;
+
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = noiseBuffer;
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1700, t);
+      filter.frequency.exponentialRampToValueAtTime(220, t + 0.16);
+      const noiseGain = audioCtx.createGain();
+      noiseGain.gain.setValueAtTime(0.5, t);
+      noiseGain.gain.exponentialRampToValueAtTime(0.001, t + 0.17);
+      noise.connect(filter);
+      filter.connect(noiseGain);
+      noiseGain.connect(audioCtx.destination);
+      noise.start(t);
+      noise.stop(t + 0.18);
+
+      const pitch = 360 + Math.random() * 240;
+      playTone(pitch, 80, 0.13, 'sine', 0.28, t);
+    }
+
+    function playStartSound() {
+      if (muted || !audioCtx) return;
+      // A little rising "boop" so Start feels like liftoff.
+      playTone(240, 720, 0.16, 'triangle', 0.22);
+    }
+
+    function playEndSound() {
+      if (muted || !audioCtx) return;
+      // A tiny happy song: C E G C.
+      const notes = [523, 659, 784, 1046];
+      const t = audioCtx.currentTime;
+      for (let i = 0; i < notes.length; i++) {
+        playTone(notes[i], notes[i], 0.12, 'sine', 0.18, t + i * 0.11);
+      }
+    }
+
+    // -------------------------------------------------------
+    // The notebook (best score and mute)
+    // -------------------------------------------------------
+
+    function loadBest() {
+      try {
+        const n = Number(localStorage.getItem(BEST_KEY));
+        return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+      } catch (err) {
+        // Private mode sometimes locks the notebook. The game still plays.
+        return 0;
+      }
+    }
+
+    function saveBest() {
+      try { localStorage.setItem(BEST_KEY, String(best)); } catch (err) { /* still fine */ }
+    }
+
+    function loadMuted() {
+      try { return localStorage.getItem(MUTE_KEY) === '1'; } catch (err) { return false; }
+    }
+
+    function saveMuted() {
+      try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch (err) { /* still fine */ }
+    }
+
+    function updateBestLabels() {
+      const text = 'Best: ' + best;
+      const labels = document.querySelectorAll('.best-label');
+      for (let i = 0; i < labels.length; i++) labels[i].textContent = text;
+    }
+
+    function applyMute() {
+      muteButton.classList.toggle('is-muted', muted);
+      muteButton.setAttribute('aria-pressed', muted ? 'true' : 'false');
+      muteButton.setAttribute('aria-label', muted ? 'Unmute sounds' : 'Mute sounds');
+    }
+
+    function updateScore(shouldPop) {
+      scoreNode.textContent = String(score);
+      if (!shouldPop) return;
+      scoreNode.classList.remove('pop');
+      // Reading a size forces the browser to restart the pop animation.
+      void scoreNode.offsetWidth;
+      scoreNode.classList.add('pop');
+    }
+
+    function updateTimer(msLeft) {
+      const seconds = Math.max(0, Math.ceil(msLeft / 1000));
+      if (timerNode.textContent !== String(seconds)) {
+        timerNode.textContent = String(seconds);
+      }
+      timerWrap.classList.toggle('hurry', seconds <= 10 && seconds > 0);
+    }
+
+    function showScreen(which) {
+      startScreen.hidden = which !== 'start';
+      endScreen.hidden = which !== 'end';
+      scoreWrap.classList.toggle('off', which !== 'play');
+      timerWrap.classList.toggle('off', which !== 'play');
+      if (which !== 'play') timerWrap.classList.remove('hurry');
+    }
+
+    // -------------------------------------------------------
+    // The clock
+    // It pauses if you leave the app or turn the iPad upright,
+    // so you do not lose seconds while the aliens are hidden.
+    // -------------------------------------------------------
+
+    function wantsPause() {
+      return document.hidden || portraitQuery.matches;
+    }
+
+    function pauseAlienTimers() {
+      const now = performance.now();
+      aliens.forEach(function (alien) {
+        if (alien.dataset.gone) return;
+        alien.dataset.paused = '1';
+        alien._remaining = Math.max(0, alien._leaveAt - now);
+        clearTimeout(alien._life);
+      });
+    }
+
+    function resumeAlienTimers() {
+      const now = performance.now();
+      aliens.forEach(function (alien) {
+        if (alien.dataset.gone || alien.dataset.paused !== '1') return;
+        delete alien.dataset.paused;
+        const remaining = alien._remaining;
+        alien._leaveAt = now + remaining;
+        alien._life = setTimeout(function () { missAlien(alien); }, remaining);
+      });
+    }
+
+    function pauseClock() {
+      if (!clockRunning) return;
+      timeLeft = Math.max(0, roundEndsAt - performance.now());
+      clockRunning = false;
+      clearTimeout(spawnTimeout);
+      cancelAnimationFrame(ticker);
+      pauseAlienTimers();
+    }
+
+    function resumeClock() {
+      if (mode !== 'play' || clockRunning) return;
+      if (wantsPause()) return;
+      clockRunning = true;
+      roundEndsAt = performance.now() + timeLeft;
+      resumeAlienTimers();
+      scheduleSpawn();
+      ticker = requestAnimationFrame(tick);
+    }
+
+    function syncPause() {
+      if (mode !== 'play') return;
+      if (wantsPause()) pauseClock();
+      else resumeClock();
+    }
+
+    // performance.now() is a stopwatch: milliseconds since the page opened.
+    function tick() {
+      if (!clockRunning) return;
+      timeLeft = roundEndsAt - performance.now();
+      if (timeLeft <= 0) {
+        timeLeft = 0;
+        updateTimer(0);
+        endRound();
+        return;
+      }
+      updateTimer(timeLeft);
+      ticker = requestAnimationFrame(tick);
+    }
+
+    // -------------------------------------------------------
+    // Aliens popping up
+    // -------------------------------------------------------
+
+    // 0 at the start of the round, 1 when time is gone.
+    function spawnWait() {
+      const gone = 1 - Math.max(0, Math.min(1, timeLeft / ROUND_MS));
+      return SPAWN_START_MS + (SPAWN_END_MS - SPAWN_START_MS) * gone;
+    }
+
+    function scheduleSpawn() {
+      clearTimeout(spawnTimeout);
+      if (mode !== 'play' || !clockRunning) return;
+      spawnTimeout = setTimeout(function () {
+        if (mode !== 'play' || !clockRunning) return;
+        spawnAlien();
+        scheduleSpawn();
+      }, spawnWait());
+    }
+
+    // Pick a spot that is not under the timer and not on top of another alien.
+    function findSpot(size) {
+      const width = play.clientWidth;
+      const height = play.clientHeight;
+      const top = Math.max(128, Math.round(height * 0.16));
+      const pad = 10;
+      const bottom = 28;
+      let fallback = { x: pad, y: top };
+      for (let attempt = 0; attempt < 14; attempt++) {
+        const x = pad + Math.random() * Math.max(1, width - size - pad * 2);
+        const y = top + Math.random() * Math.max(1, height - size - top - bottom);
+        fallback = { x: x, y: y };
+        let clear = true;
+        aliens.forEach(function (other) {
+          if (!clear || other.dataset.gone) return;
+          const os = other.offsetWidth || size;
+          const dx = (parseFloat(other.style.left) + os / 2) - (x + size / 2);
+          const dy = (parseFloat(other.style.top) + os / 2) - (y + size / 2);
+          const need = (os + size) * 0.38;
+          if (dx * dx + dy * dy < need * need) clear = false;
+        });
+        if (clear) return fallback;
+      }
+      return fallback;
+    }
+
+    function spawnAlien() {
+      if (mode !== 'play') return;
+      if (aliens.size >= MAX_ALIENS) return;
+
+      const size = ALIEN_MIN_PX + Math.random() * (ALIEN_MAX_PX - ALIEN_MIN_PX);
+      const spot = findSpot(size);
+      const kind = Math.floor(Math.random() * 4);
+
+      const alien = document.createElement('button');
+      alien.type = 'button';
+      alien.className = 'alien';
+      alien.setAttribute('aria-label', 'Slimy alien. Tap to splat.');
+      alien.style.width = size + 'px';
+      alien.style.height = size + 'px';
+      alien.style.left = spot.x + 'px';
+      alien.style.top = spot.y + 'px';
+      alien.style.zIndex = String(++layer);
+      alien.style.setProperty('--tilt', (Math.random() * 10 - 5).toFixed(1) + 'deg');
+      alien.style.setProperty('--wiggle', (1.15 + Math.random() * 0.7).toFixed(2) + 's');
+      alien.innerHTML = '<span class="pop"><span class="wiggle">' + alienMarkup(kind) + '</span></span>';
+
+      alien.addEventListener('pointerdown', function (event) {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        splatAlien(alien);
+      });
+
+      play.appendChild(alien);
+      aliens.add(alien);
+      alien._leaveAt = performance.now() + ALIEN_LIFE_MS;
+      alien._life = setTimeout(function () { missAlien(alien); }, ALIEN_LIFE_MS);
+    }
+
+    function removeAlien(alien) {
+      clearTimeout(alien._life);
+      alien.remove();
+      aliens.delete(alien);
+    }
+
+    function clearBoard() {
+      clearTimeout(spawnTimeout);
+      cancelAnimationFrame(ticker);
+      clockRunning = false;
+      Array.from(aliens).forEach(removeAlien);
+      const splashes = document.querySelectorAll('.splash');
+      for (let i = 0; i < splashes.length; i++) splashes[i].remove();
+    }
+
+    // -------------------------------------------------------
+    // Splat, or slip away
+    // -------------------------------------------------------
+
+    function splatAlien(alien) {
+      if (mode !== 'play') return;
+      if (!alien.isConnected || alien.dataset.gone) return;
+      alien.dataset.gone = '1';
+      clearTimeout(alien._life);
+      score += 1;
+      updateScore(true);
+      playSplatSound();
+      alien.classList.add('splat');
+      makeSplash(alien);
+      setTimeout(function () { removeAlien(alien); }, 220);
+    }
+
+    function missAlien(alien) {
+      if (!alien.isConnected || alien.dataset.gone) return;
+      alien.dataset.gone = '1';
+      alien.classList.add('bye');
+      setTimeout(function () { removeAlien(alien); }, 430);
+    }
+
+    // Green drops fly out from the middle of the alien.
+    function makeSplash(alien) {
+      const rect = alien.getBoundingClientRect();
+      const home = play.getBoundingClientRect();
+      const splash = document.createElement('div');
+      splash.className = 'splash';
+      splash.style.left = (rect.left - home.left + rect.width / 2) + 'px';
+      splash.style.top = (rect.top - home.top + rect.height / 2) + 'px';
+
+      const word = document.createElement('span');
+      word.className = 'splat-word';
+      word.textContent = SPLAT_WORDS[Math.floor(Math.random() * SPLAT_WORDS.length)];
+      word.style.setProperty('--spin', (Math.random() * 16 - 8).toFixed(1) + 'deg');
+      splash.appendChild(word);
+
+      const puddle = document.createElement('span');
+      puddle.className = 'puddle';
+      splash.appendChild(puddle);
+
+      const scale = Math.max(1, rect.width / 160);
+      word.style.fontSize = Math.round(28 * scale) + 'px';
+      puddle.style.width = Math.round(100 * scale) + 'px';
+      puddle.style.height = Math.round(36 * scale) + 'px';
+      puddle.style.marginLeft = Math.round(-50 * scale) + 'px';
+      puddle.style.marginTop = Math.round(-18 * scale) + 'px';
+
+      const count = 12;
+      for (let i = 0; i < count; i++) {
+        const drop = document.createElement('span');
+        drop.className = 'drop';
+        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+        const dist = (50 + Math.random() * 80) * scale;
+        drop.style.setProperty('--dx', Math.cos(angle) * dist + 'px');
+        drop.style.setProperty('--dy', Math.sin(angle) * dist + 'px');
+        const long = i % 3 === 0;
+        drop.style.width = Math.round((long ? 12 : 14 + Math.random() * 16) * scale) + 'px';
+        drop.style.height = Math.round((long ? 26 : 12 + Math.random() * 16) * scale) + 'px';
+        drop.style.background = i % 2 === 0 ? '#c6ff6a' : '#3dcc45';
+        splash.appendChild(drop);
+      }
+
+      play.appendChild(splash);
+      setTimeout(function () { splash.remove(); }, 560);
+    }
+
+    // -------------------------------------------------------
+    // Starting and ending a round
+    // -------------------------------------------------------
+
+    function startRound() {
+      clearBoard();
+      mode = 'play';
+      score = 0;
+      timeLeft = ROUND_MS;
+      updateScore(false);
+      updateTimer(timeLeft);
+      showScreen('play');
+      // The first alien shows up right away so the game feels started.
+      spawnAlien();
+      resumeClock();
+      playStartSound();
+    }
+
+    function endRound() {
+      if (mode !== 'play') return;
+      mode = 'end';
+      const finalScore = score;
+      clearBoard();
+
+      const previous = best;
+      if (finalScore > best) {
+        best = finalScore;
+        saveBest();
+      }
+
+      const alienWord = finalScore === 1 ? 'alien' : 'aliens';
+      endLine.textContent = 'You splatted ' + finalScore + ' ' + alienWord + '!';
+      newBestNote.hidden = !(finalScore > previous);
+      updateBestLabels();
+      showScreen('end');
+      playEndSound();
+      playAgainButton.focus();
+    }
+
+    // -------------------------------------------------------
+    // Buttons
+    // -------------------------------------------------------
+
+    startButton.addEventListener('click', function () {
+      unlockAudio();
+      startRound();
+    });
+
+    playAgainButton.addEventListener('click', function () {
+      unlockAudio();
+      startRound();
+    });
+
+    muteButton.addEventListener('click', function () {
+      unlockAudio();
+      muted = !muted;
+      applyMute();
+      saveMuted();
+    });
+
+    document.addEventListener('visibilitychange', syncPause);
+    portraitQuery.addEventListener('change', syncPause);
+    // Turning the iPad also changes the window size. Check the clock then too.
+    window.addEventListener('resize', syncPause);
+
+    // -------------------------------------------------------
+    // Keep the page from zooming, scrolling, or selecting text.
+    // A game should feel stuck to the glass.
+    // -------------------------------------------------------
+
+    function blockGesture(event) { event.preventDefault(); }
+
+    document.addEventListener('touchmove', blockGesture, { passive: false });
+    document.addEventListener('gesturestart', blockGesture, { passive: false });
+    document.addEventListener('gesturechange', blockGesture, { passive: false });
+    document.addEventListener('gestureend', blockGesture, { passive: false });
+    document.addEventListener('contextmenu', blockGesture);
+    document.addEventListener('selectstart', blockGesture);
+    document.addEventListener('dragstart', blockGesture);
+
+    // Save the game on the iPad after the first visit, so it can open offline.
+    // This does nothing if you opened the file straight from a folder.
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+      window.addEventListener('load', function () {
+        // scope './' keeps the saved copy inside this folder
+        // (for example /alien-splat/ on GitHub Pages).
+        navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function () { /* offline can wait */ });
+      });
+    }
+
+    // -------------------------------------------------------
+    // Wake up on the title screen
+    // -------------------------------------------------------
+
+    best = loadBest();
+    muted = loadMuted();
+    applyMute();
+    updateBestLabels();
+    makeStars();
+    document.getElementById('mascot').innerHTML =
+      '<span class="pop"><span class="wiggle">' + alienMarkup(1) + '</span></span>';
+    document.getElementById('turn-mascot').innerHTML = alienMarkup(0);
+    showScreen('start');
+  </script>
+</body>
+</html>
