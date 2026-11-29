@@ -43,7 +43,7 @@ These are ordinary files. Any host that serves a folder over HTTPS will work. A 
 
 **GitHub Pages**
 
-The files live in [https://github.com/IRON-MF/alien-splat](https://github.com/IRON-MF/alien-splat). A workflow deploys the site when `main` changes. Paths are relative, so the game works under `/alien-splat/` and not only at the root of a website.
+The files live in [https://github.com/IRON-MF/alien-splat](https://github.com/IRON-MF/alien-splat). A workflow deploys the site when `main` changes. The same workflow can also be started by hand from the Actions tab. Paths are relative, so the game works under `/alien-splat/` and not only at the root of a website.
 
 One setting has to be GitHub Actions, not a branch. In the repository: **Settings → Pages → Build and deployment → Source → GitHub Actions**. After that, the site is [https://iron-mf.github.io/alien-splat/](https://iron-mf.github.io/alien-splat/).
 
